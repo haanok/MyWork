@@ -340,6 +340,7 @@ export function readInboundConfig(env = process.env) {
     pollSeconds: Number(env.INBOUND_POLL_SECONDS ?? 60),
     nightHours: parseNightHours(env.INBOUND_NIGHT_HOURS ?? '22-07'),
     nightPollSeconds: Number(env.INBOUND_NIGHT_POLL_SECONDS ?? 3600),
+    weekendAsNight: !/^(0|false|no)$/i.test(env.INBOUND_WEEKEND_AS_NIGHT?.trim() || 'true'),
     retentionDays: Number(env.INBOUND_RETENTION_DAYS ?? 30),
     requireDkim: !/^(0|false|no)$/i.test(env.INBOUND_REQUIRE_DKIM?.trim() || 'true'),
   };
@@ -362,17 +363,20 @@ function inNight(hours, hour) {
 }
 
 /**
- * Milliseconds until the next poll. During night hours (local time, TZ) the
- * night interval applies, but never past the end of the night, so the first
- * daytime poll happens at e.g. 07:00 sharp.
+ * Milliseconds until the next poll. During night hours (local time, TZ), and
+ * all of Saturday and Sunday when weekendAsNight is set, the night interval
+ * applies, but never past the end of the night, so the first daytime poll
+ * happens at e.g. 07:00 sharp.
  */
 export function nextPollDelayMs(config, now = new Date()) {
   const day = Math.max(15, config.pollSeconds) * 1000;
   const hours = config.nightHours;
-  if (!hours || !(config.nightPollSeconds > config.pollSeconds) || !inNight(hours, now.getHours())) return day;
+  const isNight = (t) => (hours && inNight(hours, t.getHours())) || (config.weekendAsNight && (t.getDay() === 0 || t.getDay() === 6));
+  if (!(hours || config.weekendAsNight) || !(config.nightPollSeconds > config.pollSeconds) || !isNight(now)) return day;
+  // Night always ends on a whole hour; a weekend night lasts at most ~57 h.
   const nightEnd = new Date(now);
-  nightEnd.setHours(hours.end, 0, 0, 0);
-  if (nightEnd <= now) nightEnd.setDate(nightEnd.getDate() + 1);
+  nightEnd.setMinutes(0, 0, 0);
+  do nightEnd.setHours(nightEnd.getHours() + 1); while (isNight(nightEnd));
   return Math.max(day, Math.min(config.nightPollSeconds * 1000, nightEnd - now));
 }
 
@@ -494,6 +498,6 @@ export function startInboundPoller(config, deps) {
     if (!stopped) timer = setTimeout(tick, nextPollDelayMs(config));
   };
   timer = setTimeout(tick, 2000);
-  console.log(`Inbound mail enabled: ${config.address} via ${config.host} every ${config.pollSeconds}s${config.nightHours && config.nightPollSeconds > config.pollSeconds ? ` (${config.nightPollSeconds}s between ${String(config.nightHours.start).padStart(2, '0')}-${String(config.nightHours.end).padStart(2, '0')})` : ''}${config.retentionDays > 0 ? `, keeping MyWork folders ${config.retentionDays} days` : ''}${config.requireDkim ? '' : ' (DKIM NOT required)'}`);
+  console.log(`Inbound mail enabled: ${config.address} via ${config.host} every ${config.pollSeconds}s${config.nightHours && config.nightPollSeconds > config.pollSeconds ? ` (${config.nightPollSeconds}s between ${String(config.nightHours.start).padStart(2, '0')}-${String(config.nightHours.end).padStart(2, '0')}${config.weekendAsNight ? ' and on weekends' : ''})` : ''}${config.retentionDays > 0 ? `, keeping MyWork folders ${config.retentionDays} days` : ''}${config.requireDkim ? '' : ' (DKIM NOT required)'}`);
   return () => { stopped = true; clearTimeout(timer); };
 }
