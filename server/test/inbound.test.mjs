@@ -211,6 +211,26 @@ test('night hours poll hourly and resume the day rate when the night ends', () =
   assert.equal(nextPollDelayMs(sameDay, at(4, 30)), 30 * 60_000);
 });
 
+test('weekends poll at the night rate until Monday morning (INBOUND_WEEKEND_AS_NIGHT)', () => {
+  const env = { INBOUND_IMAP_USER: 'u', INBOUND_IMAP_PASSWORD: 'p' };
+  const config = readInboundConfig(env);
+  assert.equal(config.weekendAsNight, true);
+  // 21-23 Nov 2026 = Saturday, Sunday, Monday.
+  const at = (d, h, m = 0) => new Date(2026, 10, d, h, m, 0);
+  assert.equal(nextPollDelayMs(config, at(21, 12)), 3_600_000);
+  assert.equal(nextPollDelayMs(config, at(22, 23, 30)), 3_600_000);
+  assert.equal(nextPollDelayMs(config, at(23, 6, 30)), 30 * 60_000); // Monday 07:00 sharp
+  assert.equal(nextPollDelayMs(config, at(23, 9)), 60_000);
+  assert.equal(nextPollDelayMs(config, at(20, 21)), 60_000); // Friday evening is still day
+
+  const noNightHours = readInboundConfig({ ...env, INBOUND_NIGHT_HOURS: '' });
+  assert.equal(nextPollDelayMs(noNightHours, at(22, 23, 30)), 30 * 60_000); // Monday 00:00
+  assert.equal(nextPollDelayMs(noNightHours, at(23, 0, 30)), 60_000);
+
+  const off = readInboundConfig({ ...env, INBOUND_WEEKEND_AS_NIGHT: 'false' });
+  assert.equal(nextPollDelayMs(off, at(21, 12)), 60_000);
+});
+
 test('processed mail is kept for INBOUND_RETENTION_DAYS (default 30, 0 = forever)', () => {
   const env = { INBOUND_IMAP_USER: 'u', INBOUND_IMAP_PASSWORD: 'p' };
   assert.equal(readInboundConfig(env).retentionDays, 30);

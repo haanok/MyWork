@@ -255,7 +255,8 @@ your sender address can add tasks).
 **Processing.** Every poll (`INBOUND_POLL_SECONDS`, default 60; at night,
 `INBOUND_NIGHT_HOURS` local time, default `22-07`, every
 `INBOUND_NIGHT_POLL_SECONDS`, default 3600, with the first day poll at the end
-of the night; set `INBOUND_NIGHT_HOURS=` to disable) reads unread
+of the night; set `INBOUND_NIGHT_HOURS=` to disable; Saturday and Sunday count
+as night all day unless `INBOUND_WEEKEND_AS_NIGHT=false`) reads unread
 mail in `INBOX` and moves each message to `MyWork/Imported` or
 `MyWork/Rejected`; the log line says why one was rejected. A message that
 fails for another reason (for example a storage error) stays unread and is
