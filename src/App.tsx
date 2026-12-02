@@ -37,6 +37,7 @@ function useCompact() {
 const NEXT_STATUS = { open: 'doing', doing: 'done', waiting: 'doing', done: 'open' } as const;
 const HOME_THEMES = ['spacewave', 'drift', 'paper', 'vivicta', 'vice', 'vivicta-pixel', 'porcelain', 'porcelain-dark'] as const;
 const MAP_CENTER_DRIFT_KEY = 'mywork-map-center-drift';
+const MAP_HIDE_CLEAR_CUSTOMERS_KEY = 'mywork-map-hide-clear-customers';
 const VICE_BACKDROP_KEY = 'mywork-vice-backdrop';
 const KANBAN_CARD_MODE_KEY = 'mywork-kanban-card-mode';
 const KANBAN_CARD_MODES: Array<{ mode: KanbanCardMode; label: string; hint: string }> = [
@@ -54,6 +55,14 @@ function savedCenterDrift() {
     return window.localStorage.getItem(MAP_CENTER_DRIFT_KEY) !== 'false';
   } catch {
     return true;
+  }
+}
+
+function savedHideClearCustomers() {
+  try {
+    return window.localStorage.getItem(MAP_HIDE_CLEAR_CUSTOMERS_KEY) === 'true';
+  } catch {
+    return false;
   }
 }
 
@@ -111,6 +120,7 @@ export default function App() {
   const [homeTheme, setHomeTheme] = useState<HomeTheme>(savedHomeTheme);
   const [viceBackdrop, setViceBackdrop] = useState<ViceBackdrop>(savedViceBackdrop);
   const [centerBubbles, setCenterBubbles] = useState(savedCenterDrift);
+  const [hideClearCustomers, setHideClearCustomers] = useState(savedHideClearCustomers);
   const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayout>(savedWorkspaceLayout);
   const [kanbanCardMode, setKanbanCardMode] = useState<KanbanCardMode>(savedKanbanCardMode);
   const [timeTrackingEnabled, setTimeTrackingEnabled] = useState(savedTimeTrackingEnabled);
@@ -165,6 +175,14 @@ export default function App() {
       // The selected behavior still applies for this session when storage is unavailable.
     }
   }, [centerBubbles]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(MAP_HIDE_CLEAR_CUSTOMERS_KEY, String(hideClearCustomers));
+    } catch {
+      // The filter still applies for this session when storage is unavailable.
+    }
+  }, [hideClearCustomers]);
 
   useEffect(() => {
     try {
@@ -302,6 +320,14 @@ export default function App() {
     () => data.customers.filter((c) => showArchived || c.status !== 'archived' || c.id === selectedId),
     [data.customers, showArchived, selectedId],
   );
+  const mapCustomers = useMemo(() => {
+    if (!hideClearCustomers) return visible;
+    const shownIds = new Set(data.tasks.filter((task) => task.status !== 'done').map((task) => task.customerId));
+    if (query.trim()) {
+      for (const customer of rankCustomers(visible, query)) shownIds.add(customer.id);
+    }
+    return visible.filter((customer) => shownIds.has(customer.id));
+  }, [data.tasks, hideClearCustomers, query, visible]);
 
   const tally = useMemo(() => {
     const live = new Set(data.customers.filter((c) => c.status !== 'archived').map((c) => c.id));
@@ -497,8 +523,8 @@ export default function App() {
             <button
               type="button"
               className="icon-key data-menu-key"
-              aria-label="More: theme, import and export"
-              title="Theme, import / export"
+              aria-label="More options"
+              title="More options"
               aria-haspopup="menu"
               aria-expanded={dataMenuOpen}
               onClick={() => setDataMenuOpen((open) => !open)}
@@ -526,6 +552,15 @@ export default function App() {
                 <div className="data-menu-divider" role="separator" />
                 <div role="group" aria-labelledby="options-menu-label" className="data-menu-group">
                   <p id="options-menu-label" className="data-menu-heading">Options</p>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={hideClearCustomers}
+                    onClick={() => setHideClearCustomers((enabled) => !enabled)}
+                  >
+                    Hide customers without open tasks
+                    {hideClearCustomers && <IconCheck className="data-menu-check" width={15} height={15} />}
+                  </button>
                   {homeTheme === 'vice' && (
                     <button
                       type="button"
@@ -668,7 +703,7 @@ export default function App() {
           />
         ) : (
           <OrbMap
-            customers={visible}
+            customers={mapCustomers}
             tasks={data.tasks}
             selectedId={null}
             query={query}
@@ -677,6 +712,7 @@ export default function App() {
             onSelect={setSelectedId}
             onAdvanceTask={advanceTask}
             onAddCustomer={addCustomer}
+            onResetTaskFilter={hideClearCustomers && visible.length > 0 ? () => setHideClearCustomers(false) : undefined}
             centerBubbles={centerBubbles}
             onQuickAddCustomer={(customer: Customer) => {
               setQuickAddInitialText(`${customer.shortName || customer.name}: `);

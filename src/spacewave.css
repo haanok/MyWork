@@ -2648,7 +2648,9 @@ kbd {
   right: 0;
   display: grid;
   min-width: 220px;
+  max-height: calc(100dvh - 96px);
   padding: 5px;
+  overflow-y: auto;
   border: 1px solid var(--space-line);
   border-radius: var(--space-radius);
   background: #101831;

@@ -17,6 +17,7 @@ interface Props {
   onSelect: (id: string | null) => void;
   onAdvanceTask: (task: Task) => void;
   onAddCustomer: () => void;
+  onResetTaskFilter?: () => void;
   onQuickAddCustomer: (customer: Customer) => void;
   onLoadSample?: () => void;
 }
@@ -35,6 +36,7 @@ export function OrbMap({
   onSelect,
   onAdvanceTask,
   onAddCustomer,
+  onResetTaskFilter,
   onQuickAddCustomer,
   onLoadSample,
 }: Props) {
@@ -259,6 +261,13 @@ export function OrbMap({
               or load sample customers
             </button>
           )}
+        </div>
+      )}
+
+      {customers.length === 0 && onResetTaskFilter && (
+        <div className="empty-state">
+          <span role="status">No customers with open tasks</span>
+          <button type="button" className="text-key" onClick={onResetTaskFilter}>Clear task filter</button>
         </div>
       )}
 
